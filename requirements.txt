@@ -1,0 +1,9 @@
+groq
+requests
+trafilatura
+pypdf
+rapidfuzz
+python-docx
+pandas
+scikit-learn
+matplotlib

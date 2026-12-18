@@ -1,0 +1,12 @@
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+agent_state/
+exports/
+.venv
+webapp/backend/.env
+webapp/backend/private_artifacts/
+agent_state/web_jobs/
