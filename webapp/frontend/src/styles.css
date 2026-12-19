@@ -232,6 +232,82 @@ button, input { font: inherit; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
+/* Must remain last: legacy workspace rules above otherwise restore a desktop grid on phones. */
+@media (max-width: 760px) {
+  .workspace {
+    display: flex;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    padding-top: env(safe-area-inset-top);
+  }
+  .workspace-sidebar {
+    position: fixed;
+    z-index: 60;
+    inset: 0 auto 0 0;
+    display: flex;
+    width: min(86vw, 340px);
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    flex-direction: column;
+    padding: max(18px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+    border: 0;
+    background: #fff;
+    box-shadow: 20px 0 60px rgba(16,25,57,.12);
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform .22s ease, visibility .22s;
+  }
+  .workspace-sidebar.mobile-nav-open { transform: translateX(0); visibility: visible; }
+  .sidebar-heading { display: flex; align-items: center; justify-content: space-between; }
+  .mobile-nav-close { display: inline-grid; width: 42px; height: 42px; place-items: center; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--brand-navy); background: #fff; font-size: 25px; }
+  .mobile-nav-backdrop { position: fixed; z-index: 55; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: rgba(18,24,49,.38); }
+  .mobile-nav-toggle { display: inline-flex; width: 42px; height: 42px; flex: 0 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .mobile-nav-toggle span { display: block; width: 17px; height: 2px; border-radius: 2px; background: var(--brand-navy); }
+  .workspace-main { display: flex; width: 100%; height: 100%; min-width: 0; min-height: 0; flex: 1 1 auto; flex-direction: column; }
+  .workspace-topbar { width: 100%; min-width: 0; height: 58px; flex: 0 0 auto; gap: 12px; padding-right: max(14px, env(safe-area-inset-right)); padding-left: max(12px, env(safe-area-inset-left)); }
+  .topbar-title { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .workspace-body { display: flex; width: 100%; min-width: 0; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+  .conversation-pane { display: flex; width: 100%; min-width: 0; min-height: 0; flex: 1 1 auto; flex-direction: column; }
+  .conversation-scroll { width: 100%; min-width: 0; padding-right: max(18px, env(safe-area-inset-right)); padding-left: max(18px, env(safe-area-inset-left)); }
+  .empty-scroll { display: grid; flex: 1 1 auto; place-items: start center; }
+  .empty-workspace { width: min(100%, 560px); min-width: 0; padding: clamp(28px, 8vh, 76px) 0 max(28px, env(safe-area-inset-bottom)); }
+  .empty-workspace h1 { max-width: 100%; font-size: clamp(29px, 7.5vw, 38px); line-height: 1.12; overflow-wrap: normal; word-break: normal; }
+  .empty-workspace > p:not(.eyebrow) { max-width: 40ch; margin: 14px auto 24px; font-size: 15px; line-height: 1.65; }
+  .empty-icon .brand-wordmark-window { width: 96px; }
+  .topic-composer { width: 100%; min-width: 0; padding: 14px; }
+  .topic-composer textarea { width: 100%; min-width: 0; min-height: 96px; font-size: 16px; }
+  .composer-bottom { display: flex; min-width: 0; align-items: stretch; flex-direction: column; gap: 10px; }
+  .composer-bottom > span { min-width: 0; font-size: 12px; line-height: 1.45; overflow-wrap: normal; }
+  .composer-bottom button { width: 100%; min-width: 0; min-height: 48px; justify-content: center; font-size: 15px; }
+  .conversation-content { width: min(100%, 760px); min-width: 0; padding-top: 22px; }
+  .topic-message, .assistant-message, .chat-message { min-width: 0; grid-template-columns: 32px minmax(0,1fr); gap: 10px; }
+  .conversation-messages { margin-left: 0; }
+  .stage-list { width: 100%; min-width: 0; grid-template-columns: 1fr; }
+  .stage-row { min-width: 0; grid-template-columns: 18px minmax(0,1fr) auto; }
+  .stage-state { max-width: 42vw; margin-left: 0; text-align: right; }
+  .draft-card { min-width: 0; margin-left: 0; }
+  .followup-composer { width: calc(100% - 24px); min-width: 0; margin-right: auto; margin-left: auto; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .paper-panel:not(.paper-panel-overlay) { display: none; }
+  .paper-panel-overlay { position: fixed; z-index: 80; inset: 0; display: flex; width: 100%; max-width: 100%; height: 100vh; height: 100dvh; }
+  .paper-panel-overlay .paper-document { width: min(calc(100% - 32px), 700px); overflow-wrap: anywhere; }
+}
+@media (max-width: 420px) {
+  .conversation-scroll { padding-right: 16px; padding-left: 16px; }
+  .empty-workspace { padding-top: clamp(24px, 7vh, 48px); }
+  .empty-icon .brand-wordmark-window { width: 88px; }
+  .empty-workspace > p:not(.eyebrow) { font-size: 14px; }
+  .stage-row { grid-template-columns: 18px minmax(0,1fr); }
+  .stage-state { grid-column: 2; max-width: none; text-align: left; }
+  .draft-card { grid-template-columns: minmax(0,1fr); }
+  .draft-card-mark { display: none; }
+}
+
 /* Final responsive layout overrides: keep the workspace usable on narrow screens. */
 html, body, #root { width: 100%; min-width: 320px; max-width: 100%; }
 body { overflow-x: hidden; }
