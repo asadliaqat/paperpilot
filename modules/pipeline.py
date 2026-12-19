@@ -534,7 +534,7 @@ def write_abstract(topic,sections,claims,sources,limited=False,settings=None,rep
         claims.extend(c for c in ranked if c.get("claim_id") not in chosen and len(claims)<12)
     low,high=settings.get("ABSTRACT_WORDS",(120,180))
     final_sections=[{"heading":section.get("heading",""),"sentences":[str(sentence.get("text") or "") for sentence in section.get("sentences",[]) if str(sentence.get("text") or "").strip()]} for section in sections]
-    system=f"Write a {low}-{high} word abstract that accurately summarizes the supplied FINAL PAPER SECTIONS and validated claims. Use only those sections and claims; add no external facts or numbers. No citations. Only supplied counts may describe review scope. Mention limited source coverage when applicable. Return JSON {{abstract:string}}."
+    system=f"Write a {low}-{high} word abstract that accurately summarizes the supplied FINAL PAPER SECTIONS and validated claims. Use only those sections and claims; add no external facts or numbers. No citations. Only supplied counts may describe review scope. Mention limited source coverage when applicable. If revision guidance is supplied, follow its requested style and emphasis while preserving factual meaning and evidence limits. Return JSON {{abstract:string}}."
     try:
         abstract=ask_llm("Abstract writing",system,json.dumps({"topic":topic,"final_sections":final_sections,"claims":[c["text"] for c in claims],"source_count":len(sources),"claim_count":all_claim_count,"limited":limited,"repair_feedback":repair_feedback}),"strong",700,.3,True).get("abstract","")
         allowed={n for c in claims for n in c.get("numbers",[])}|{str(len(sources)),str(all_claim_count)}
@@ -1018,9 +1018,56 @@ def undo_last_edit(session):
     save_state(session)
     return {"applied":True,"message":"The last edit was undone."}
 
-def interpret_edit(message,session):
+def _canonical_target_name(value):
+    value=normalize(str(value or "")).lower()
+    value=value.replace("&", " and ")
+    value=re.sub(r"[^\w\s-]", " ", value)
+    value=re.sub(r"\b(the|section|part)\b", " ", value)
+    value=re.sub(r"\s+", " ", value).strip()
+    aliases={"intro":"introduction"}
+    if value in aliases:return aliases[value]
+    words=value.split()
+    if words and words[-1].endswith("s") and len(words[-1])>3 and words[-1] not in ("analysis",):words[-1]=words[-1][:-1]
+    return " ".join(words)
+
+def _resolve_section_targets(value,sections):
+    wanted=_canonical_target_name(value)
+    if not wanted:return []
+    exact=[s for s in sections if _canonical_target_name(s.get("heading"))==wanted]
+    if len(exact)==1:return [exact[0]["section_id"]]
+    if len(exact)>1:return []
+    contained=[s for s in sections if wanted in _canonical_target_name(s.get("heading")) or _canonical_target_name(s.get("heading")) in wanted]
+    if len(contained)==1:return [contained[0]["section_id"]]
+    close=difflib.get_close_matches(wanted,[_canonical_target_name(s.get("heading")) for s in sections],n=2,cutoff=.78)
+    if len(close)==1:
+        return [s["section_id"] for s in sections if _canonical_target_name(s.get("heading"))==close[0]]
+    return []
+
+def _targets_in_text(text,sections):
+    low=normalize(str(text or "")).lower()
+    if re.search(r"\b(abstract|summary)\b",low):return "abstract",[]
+    hits=[]
+    for section in sections:
+        heading=_canonical_target_name(section.get("heading"))
+        if heading and re.search(r"(?<!\w)"+re.escape(heading)+r"(?!\w)",_canonical_target_name(low)):
+            hits.append(section["section_id"])
+    if hits:
+        heading_by_id={s["section_id"]:_canonical_target_name(s.get("heading")) for s in sections}
+        longest=max(len(heading_by_id[sid]) for sid in hits)
+        hits=[sid for sid in hits if len(heading_by_id[sid])==longest]
+        return ("section",hits) if len(hits)==1 else (None,[])
+    # Match a short reply such as “Conclusion” to headings such as “Conclusions”.
+    for word in re.findall(r"[\w-]+",low):
+        hits.extend(_resolve_section_targets(word,sections))
+    hits=list(dict.fromkeys(hits))
+    return ("section",hits) if len(hits)==1 else (None,[])
+
+def interpret_edit(message,session,force_edit=False):
     msg=str(message).strip();low=msg.lower();paper=session.get("paper") or {};sections=paper.get("sections",[])
-    result={"raw_message":msg,"intent":"UNKNOWN","target_section_ids":[],"instruction":msg,"params":{},"needs_clarification":False,"clarifying_question":""}
+    result={"raw_message":msg,"intent":"UNKNOWN","target_section_ids":[],"target_kind":None,"instruction":msg,"params":{},"needs_clarification":False,"clarifying_question":""}
+    target_kind,explicit_targets=_targets_in_text(msg,sections)
+    if target_kind=="abstract":result["target_kind"]="abstract"
+    elif explicit_targets:result.update(target_kind="section",target_section_ids=explicit_targets)
     if re.search(r"\b(undo|go back|revert)\b",low):result["intent"]="UNDO";return result
     if re.search(r"\b(show|list|explain)\b",low):
         result["intent"]="SHOW";result["params"]["what"]="sources" if "source" in low else "references" if "reference" in low else "claims" if "claim" in low else "sentence"
@@ -1029,7 +1076,7 @@ def interpret_edit(message,session):
         for s in sections:
             if s["heading"].lower() in low:result["target_section_ids"].append(s["section_id"])
         return result
-    patterns=[("SHORTEN",r"\b(shorten|make .* shorter|condense)\b"),("EXPAND",r"\b(expand|add more detail)\b"),("REMOVE_SOURCE",r"\b(remove|delete)\s+(?:source\s*)?(?:\[?(\d+)\]?)?"),("ADD_MORE",r"\b(add more|find more|search for more)\b"),("TONE",r"\b(formal|simpler|more concise|neutral tone)\b"),("REWRITE",r"\b(rewrite|regenerate|rephrase)\b")]
+    patterns=[("SHORTEN",r"\b(shorten|make .* shorter|condense|more concise)\b"),("EXPAND",r"\b(expand|add more detail)\b"),("REMOVE_SOURCE",r"\b(remove|delete)\s+(?:source\s*)?(?:\[?(\d+)\]?)?"),("ADD_MORE",r"\b(add more|find more|search for more)\b"),("TONE",r"\b(formal|simpler|more concise|neutral tone|more natural|less generic|less ai[- ]generated|polish)\b"),("REWRITE",r"\b(rewrite|regenerate|rephrase|improve|make .* natural)\b")]
     for intent,pat in patterns:
         m=re.search(pat,low)
         if m:result["intent"]=intent
@@ -1037,21 +1084,30 @@ def interpret_edit(message,session):
     if result["intent"]=="REMOVE_SOURCE" and not result["params"].get("reference_number"):
         m=re.search(r"\[(\d+)\]",low)
         if m:result["params"]["reference_number"]=int(m.group(1))
-    if result["intent"]=="UNKNOWN" and msg.endswith("?"):
+    dissatisfaction=bool(re.search(r"\b(i (?:do not|don't|dont) like|not happy with|sounds? (?:too )?(?:ai[- ]generated|generic|unnatural|robotic)|looks? (?:so |too )?(?:ai[- ]generated|generic|unnatural|robotic)|reads? (?:too )?(?:ai[- ]generated|generic|unnatural|robotic)|does not sound|doesn't sound)\b",low))
+    if result["intent"]=="UNKNOWN" and (dissatisfaction or force_edit or (result.get("target_kind") and not msg.endswith("?"))):result["intent"]="REWRITE"
+    if result["intent"]=="UNKNOWN" and msg.endswith("?") and not force_edit:
         result["intent"]="QUESTION";return result
     if result["intent"]=="UNKNOWN":
         try:
             out=ask_llm("Edit interpretation","Classify edit as UNDO, SHOW, REMOVE_SOURCE, SHORTEN, EXPAND, REWRITE, TONE, ADD_MORE or UNKNOWN. Resolve only explicit section references. Return JSON {intent,target_sections,instruction,params,needs_clarification,clarifying_question}.",json.dumps({"message":msg,"headings":[s["heading"] for s in sections],"session_context":build_context(session)},ensure_ascii=False),"fast",300,0,True)
             result.update(intent=out.get("intent","UNKNOWN"),instruction=out.get("instruction",msg),params=out.get("params",{}),needs_clarification=out.get("needs_clarification",False),clarifying_question=out.get("clarifying_question",""))
             mentioned=[str(x).lower() for x in out.get("target_sections",[])]
-            result["target_section_ids"]=[s["section_id"] for s in sections if s["heading"].lower() in mentioned]
+            model_targets=list(dict.fromkeys(target for name in mentioned for target in _resolve_section_targets(name,sections)))
+            if not result["target_section_ids"]:result["target_section_ids"]=model_targets
+            if result["target_section_ids"] or result["target_kind"]:
+                result["needs_clarification"]=False;result["clarifying_question"]=""
         except Exception:result["needs_clarification"]=True;result["clarifying_question"]="Which section would you like me to edit?"
-    if not result["target_section_ids"] and result["intent"] not in ("UNDO","SHOW","REMOVE_SOURCE","ADD_MORE"):
-        for s in sections:
-            if s["heading"].lower() in low or ("intro" in low and s["heading"].lower()=="introduction"):
-                result["target_section_ids"]=[s["section_id"]];break
+    if not result["target_kind"] and not result["target_section_ids"] and result["intent"] not in ("UNDO","SHOW","REMOVE_SOURCE","ADD_MORE"):
+        target_kind,targets=_targets_in_text(msg,sections)
+        if target_kind=="abstract":result["target_kind"]="abstract"
+        elif targets:result.update(target_kind="section",target_section_ids=targets)
+    if result["intent"] not in ("UNDO","SHOW","REMOVE_SOURCE","ADD_MORE") and not result["target_kind"] and not result["target_section_ids"]:
         if not result["target_section_ids"] and len(sections)==1:result["target_section_ids"]=[sections[0]["section_id"]]
-        elif not result["target_section_ids"]:result["needs_clarification"]=True;result["clarifying_question"]="Which section should I change?"
+        elif not result["target_section_ids"]:
+            result["needs_clarification"]=True
+            named=[s.get("heading") for s in sections if any(_canonical_target_name(word) in _canonical_target_name(s.get("heading")) for word in re.findall(r"[\w-]+",msg))]
+            result["clarifying_question"]=("I found more than one matching section: "+", ".join(named[:4])+". Which one should I change?") if named else "Which section should I change?"
     if result["intent"]=="ADD_MORE" and not result["target_section_ids"]:
         for s in sections:
             if s["heading"].lower() in low or any(t in low for t in key_terms(s["heading"])):result["target_section_ids"].append(s["section_id"])
@@ -1089,6 +1145,19 @@ def execute_edit(request,session):
         return {"applied":False,"message":json.dumps(data,ensure_ascii=False,indent=2),"changed_section_ids":[],"warnings":[],"new_versions":[]}
     if intent=="QUESTION":return {"applied":False,"message":"Question answering about the paper is outside this version. Try SHOW sources, SHOW references, SHOW claims, or SHOW sentence 2.","changed_section_ids":[],"warnings":[],"new_versions":[]}
     if intent=="REFUSE_UNSOURCED":return {"applied":False,"message":request["clarifying_question"],"changed_section_ids":[],"warnings":[],"new_versions":[]}
+    if request.get("target_kind")=="abstract":
+        previous_abstract=paper.get("abstract","");previous_meta=copy.deepcopy(paper.get("meta",{}))
+        guidance=request.get("instruction") or request.get("raw_message","")
+        try:
+            revised=write_abstract(session.get("topic",""),sections,ClaimStore(session.get("claims",[])).usable_claims(),[s for s in session.get("sources",[]) if s.get("status")=="selected"],paper.get("limited_evidence",False),session.get("settings"),"User revision guidance: "+guidance+". Revise the existing abstract rather than introducing claims. Preserve all supported facts and review scope.")
+            if not revised.strip():raise StageError("The abstract writer returned empty text.")
+            paper["abstract"]=revised
+            session.setdefault("edit_records",[]).append({"edit_id":uuid.uuid4().hex[:8],"intent":intent,"changed_section_ids":["abstract"],"previous_versions":{},"previous_sections":{},"previous_abstract":previous_abstract,"previous_meta":previous_meta,"previous_section_order":[x.get("section_id") for x in sections]})
+            session["markdown"]=render_markdown(paper);session["report"]=build_report(session);update_edit_log(session,"Revised abstract");save_state(session)
+            return {"applied":True,"message":"I revised the abstract using your requested direction while keeping it grounded in the paper’s supported findings.","changed_section_ids":["abstract"],"warnings":[],"new_versions":[]}
+        except Exception as exc:
+            paper["abstract"]=previous_abstract;paper["meta"]=previous_meta
+            return {"applied":False,"message":f"I couldn’t safely revise the abstract, so it remains unchanged. {exc}","changed_section_ids":[],"warnings":[str(exc)],"new_versions":[]}
     if intent=="REMOVE_SOURCE":
         params=request.get("params",{});num=params.get("reference_number")
         if not num:
@@ -1179,14 +1248,42 @@ def execute_edit(request,session):
         if issues:continue
         old=sections[idx];draft["version"]=old.get("version",1)+1;draft["reason"]="user_edit";session.setdefault("versions",{}).setdefault(sec["section_id"],[]).append(draft);session["versions"][sec["section_id"]]=session["versions"][sec["section_id"]][-session["settings"]["MAX_VERSIONS_PER_SECTION"]:];sections[idx]=draft;changed.append(sec["section_id"]);new.append(draft)
     if changed:
-        session.setdefault("edit_records",[]).append({"edit_id":uuid.uuid4().hex[:8],"intent":intent,"changed_section_ids":changed,"previous_versions":previous_versions,"previous_sections":previous_sections,"previous_section_order":[x["section_id"] for x in sections]})
+        previous_abstract=paper.get("abstract");previous_meta=copy.deepcopy(paper.get("meta",{}))
+        try:_refresh_paper_abstract(session)
+        except Exception as exc:warn(f"Abstract refresh after edit failed ({type(exc).__name__}); previous abstract retained.")
+        session.setdefault("edit_records",[]).append({"edit_id":uuid.uuid4().hex[:8],"intent":intent,"changed_section_ids":changed,"previous_versions":previous_versions,"previous_sections":previous_sections,"previous_abstract":previous_abstract,"previous_meta":previous_meta,"previous_section_order":[x["section_id"] for x in sections]})
         update_edit_log(session,f"{intent.title()} {', '.join(changed)}");number_references(paper);session["markdown"]=render_markdown(paper);session["report"]=build_report(session);save_state(session)
     return {"applied":bool(changed),"message":"Edit applied." if changed else "The edit did not pass the paper checks; the previous version was kept.","changed_section_ids":changed,"warnings":[],"new_versions":new}
-def edit(message,session):
+def edit(message,session,force_edit=False):
     append_message(session,"user",message)
+    pending_clarification=session.pop("pending_clarification",None)
+    if str(message).strip().lower() in ("cancel","never mind","nevermind") and pending_clarification:
+        result={"applied":False,"message":"Okay, I cancelled that edit. The paper is unchanged.","changed_section_ids":[],"warnings":[],"new_versions":[]}
+        append_message(session,"assistant",result["message"],"CANCEL",result);return result
+    if str(message).strip().lower() in ("undo","revert","go back"):
+        pending_clarification=None
     if str(message).strip().lower()=="yes" and session.get("pending_edit"):
         req=session.pop("pending_edit");req.setdefault("params",{})["confirmed"]=True
-    else:req=interpret_edit(message,session)
+    elif pending_clarification:
+        req=copy.deepcopy(pending_clarification.get("request",{}))
+        target_kind,targets=_targets_in_text(message,session.get("paper",{}).get("sections",[]))
+        if target_kind=="abstract":req["target_kind"]="abstract";req["target_section_ids"]=[]
+        elif targets:req["target_kind"]="section";req["target_section_ids"]=targets
+        else:
+            guidance=str(message).strip()
+            req["instruction"]=(str(req.get("instruction","")).strip()+". "+guidance).strip(" .")
+            target_kind,targets=_targets_in_text(req["instruction"],session.get("paper",{}).get("sections",[]))
+            if target_kind=="abstract":req["target_kind"]="abstract";req["target_section_ids"]=[]
+            elif targets:req["target_kind"]="section";req["target_section_ids"]=targets
+        req["needs_clarification"]=False;req["clarifying_question"]=""
+        if not req.get("target_kind") and not req.get("target_section_ids"):
+            req["needs_clarification"]=True
+            names=[s.get("heading") for s in session.get("paper",{}).get("sections",[]) if any(_canonical_target_name(word) in _canonical_target_name(s.get("heading")) for word in re.findall(r"[\w-]+",str(message)))]
+            req["clarifying_question"]=("That could refer to more than one section: "+", ".join(names[:4])+". Please specify the full heading, or cancel.") if names else "I still need a section name, such as Abstract or Conclusion. You can also cancel."
+    else:req=interpret_edit(message,session,force_edit=force_edit)
+    if req.get("needs_clarification"):
+        session["pending_clarification"]={"request":copy.deepcopy(req),"created_at":dt.datetime.now(dt.timezone.utc).isoformat()}
+    else:session.pop("pending_clarification",None)
     result=execute_edit(req,session);append_message(session,"assistant",result.get("message",""),req.get("intent"),result);return result
 def chat_loop(session):
     while True:

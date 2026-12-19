@@ -23,7 +23,7 @@ def classify_followup(text: str, requested: str | None = None) -> str:
         return "undo"
     if re.search(r"\b(add|find|search for|look for)\b.{0,50}\b(new|more|recent|additional|latest)?\s*(studies|sources|evidence|research|papers)\b", value):
         return "add_evidence"
-    if re.search(r"\b(shorten|condense|expand|rewrite|rephrase|make .* clearer|make .* shorter|make .* longer|formal|simpler|more concise|change the tone)\b", value):
+    if re.search(r"\b(shorten|condense|expand|rewrite|rephrase|make .* clearer|make .* shorter|make .* longer|formal|simpler|more concise|change the tone|polish|improve|make .* natural|less generic|less ai[- ]generated)\b", value) or re.search(r"\b(i (?:do not|don't|dont) like|does not sound|doesn't sound|sounds? (?:too )?(?:ai[- ]generated|generic|unnatural|robotic)|looks? (?:so |too )?(?:ai[- ]generated|generic|unnatural|robotic)|reads? (?:too )?(?:ai[- ]generated|generic|unnatural|robotic)|not happy with)\b", value):
         return "edit"
     if value.endswith("?") or re.match(r"^(what|why|how|when|where|who|which|explain|describe)\b", value):
         return "question"

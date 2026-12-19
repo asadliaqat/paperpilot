@@ -242,7 +242,7 @@ def _record_revision(db, conversation_id, paper, quality, reason, changed_sectio
     return revision
 
 
-def _answer_paper_question(session: dict, question: str) -> str:
+def _answer_paper_question(session: dict, question: str, conversation_history: list[dict] | None = None) -> str:
     paper = session.get("paper") or {}
     claim_map = {c.get("claim_id"): c for c in pipeline.ClaimStore(session.get("claims", [])).usable_claims()}
     source_map = {s.get("source_id"): s for s in session.get("sources", [])}
@@ -255,8 +255,15 @@ def _answer_paper_question(session: dict, question: str) -> str:
             for claim in claims:
                 source = source_map.get(claim.get("source_id"), {})
                 evidence.append({"section": section.get("heading"), "statement": claim.get("text"), "citation_numbers": refs, "source_title": source.get("title"), "year": source.get("year"), "url": source.get("url") or source.get("text_url")})
-    context = {"abstract": paper.get("abstract", ""), "references": paper.get("references", []), "supported_evidence": evidence[:80]}
-    answer = str(core.ask_llm("Paper conversation", "Answer the user's question using only the supplied paper and supported evidence. If it is not answered by the context, say so plainly. Do not invent facts, sources, or citation numbers. Add inline [n] citations only when the supplied evidence includes that reference number. Write in a polished, professional, direct tone. Keep the answer concise and focused on the question. Use Markdown only when it improves readability: use a short heading for a genuinely multi-part answer, and lists only for distinct items. Avoid a generic 'Summary' heading, excessive bolding, and decorative formatting. Return valid Markdown, not HTML.", f"Paper context:\n{__import__('json').dumps(context, ensure_ascii=False, default=str)}\n\nQuestion: {question}", "fast", 900, 0, False)).strip()
+    section_text=[];remaining=30000
+    for section in paper.get("sections", []):
+        text="\n".join(str(sentence.get("text", "")).strip()+(" "+"".join(f"[{number}]" for number in sentence.get("citation_numbers", [])) if sentence.get("citation_numbers") else "") for sentence in section.get("sentences", []) if str(sentence.get("text", "")).strip())
+        chunk=(f"## {section.get('heading', 'Section')}\n{text}")[:remaining]
+        if chunk:section_text.append(chunk);remaining-=len(chunk)
+        if remaining<=0:break
+    history=[{"role":str(item.get("role")),"content":str(item.get("content", ""))[:3000]} for item in (conversation_history or [])[-8:] if item.get("role") in ("user", "assistant")]
+    context = {"abstract": paper.get("abstract", ""), "sections": section_text, "references": paper.get("references", []), "supported_evidence": evidence[:200], "recent_conversation": history}
+    answer = str(core.ask_llm("Paper conversation", "Answer the user's latest question using the supplied paper and supported evidence. Use recent conversation only to understand references such as ‘that’ or ‘your previous answer’; paper claims must come from the supplied manuscript/evidence. If the answer is not supported by the context, say so plainly. Do not invent facts, sources, or citation numbers. Add inline [n] citations only when supported by supplied evidence and references. Write in a polished, professional, direct tone. Keep the answer focused. Use Markdown only when it improves readability. Return valid Markdown, not HTML.", f"Paper context:\n{__import__('json').dumps(context, ensure_ascii=False, default=str)}\n\nLatest question: {question}", "fast", 1400, 0, False)).strip()
     allowed = {int(ref.get("number")) for ref in paper.get("references", []) if str(ref.get("number", "")).isdigit()}
     return re.sub(r"\[(\d+(?:\s*[,–-]\s*\d+)*)\]", lambda m: m.group(0) if all(int(n) in allowed for n in re.findall(r"\d+", m.group(1))) else "", answer)
 
@@ -277,7 +284,9 @@ def process_conversation_action(job: dict) -> None:
         session = core.load_state(session_path)
         action = job.get("action", "auto")
         if action == "question":
-            reply = _answer_paper_question(session, job["message"])
+            prior_messages=list(db.conversation_messages.find({"conversation_id":conv_id,"_id":{"$ne":message["_id"]},"status":"complete"},{"role":1,"content":1,"created_at":1}).sort("created_at",-1).limit(8))
+            prior_messages.reverse()
+            reply = _answer_paper_question(session, job["message"], prior_messages)
             changed = False
             changed_sections = []
         else:
@@ -286,7 +295,7 @@ def process_conversation_action(job: dict) -> None:
                 command = "undo"
             elif action == "add_evidence" and not any(term in command.lower() for term in ("add more", "find more", "search for more")):
                 command = "find more " + command
-            result = pipeline.edit(command, session)
+            result = pipeline.edit(command, session, force_edit=(action == "edit"))
             changed = bool(result.get("applied"))
             reply = str(result.get("message") or ("The draft was updated." if changed else "I could not apply that change. The draft is unchanged."))
             changed_sections = result.get("changed_section_ids", [])
