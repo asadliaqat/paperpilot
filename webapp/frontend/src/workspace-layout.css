@@ -70,13 +70,16 @@ body { overflow-x: hidden; }
 .empty-scroll { display: grid; flex: 1 1 auto; place-items: center; }
 .empty-workspace { width: min(100%, 680px); min-width: 0; padding: 42px 0 64px; }
 .empty-icon { margin-bottom: 22px; }
+.empty-icon .brand-mark { display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #e4e7ff; border-radius: 12px; color: var(--pp-blue); background: #f1f2ff; }
+.empty-icon .brand-mark svg { width: 25px; height: 25px; }
 .empty-icon .brand-wordmark-window { width: 108px; }
 .empty-workspace h1 { margin: 0; color: var(--pp-ink); font-size: clamp(32px, 4vw, 46px); font-weight: 650; letter-spacing: -.045em; line-height: 1.12; overflow-wrap: normal; word-break: normal; }
 .empty-workspace > p:not(.eyebrow) { max-width: 48ch; margin: 14px auto 28px; color: var(--pp-muted); font-size: 16px; line-height: 1.6; }
-.topic-composer { width: 100%; min-width: 0; padding: 17px 18px 14px; border: 1px solid #dfe3f0; border-radius: 14px; background: #fff; box-shadow: 0 8px 28px rgba(28,36,93,.06); }
-.topic-composer:focus-within { border-color: #a6adff; box-shadow: 0 0 0 4px rgba(23,37,238,.08), 0 8px 28px rgba(28,36,93,.06); }
-.topic-composer textarea { width: 100%; min-width: 0; min-height: 96px; resize: vertical; padding: 4px 2px; font-size: 16px; line-height: 1.55; }
+.topic-composer { width: 100%; min-width: 0; padding: 16px 17px 13px; border: 1px solid #e2e5ef; border-radius: 17px; background: #fff; box-shadow: 0 2px 8px rgba(28,36,93,.035); }
+.topic-composer:focus-within { border-color: #a6adff; box-shadow: 0 0 0 3px rgba(23,37,238,.07); }
+.topic-composer textarea { width: 100%; min-width: 0; min-height: 88px; resize: none; padding: 4px 2px; font-size: 16px; line-height: 1.55; }
 .composer-bottom { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 14px; padding-top: 12px; }
+.topic-composer .composer-bottom { border-top: 0; }
 .composer-bottom > span { min-width: 0; color: var(--pp-muted); font-size: 12px; line-height: 1.45; }
 .composer-bottom button { min-height: 46px; flex: 0 0 auto; border-radius: 9px; font-size: 14px; }
 .conversation-content { width: min(100%, 820px); min-width: 0; margin: 0 auto; padding: 30px 0 24px; }
@@ -106,7 +109,7 @@ body { overflow-x: hidden; }
 .topic-composer textarea, .followup-composer textarea { overflow-wrap: anywhere; }
 .stage-row > span, .stage-state { overflow-wrap: anywhere; }
 .paper-panel, .paper-panel-scroll { min-width: 0; min-height: 0; }
-.followup-composer { position: relative; bottom: auto; flex: 0 0 auto; }
+.followup-composer { position: static; bottom: auto; flex: 0 0 auto; margin-top: 8px; margin-bottom: max(16px, env(safe-area-inset-bottom)); box-shadow: 0 2px 8px rgba(28,36,93,.04); }
 .action-chips { scrollbar-width: thin; scrollbar-color: #c8cce2 transparent; }
 .action-chips button { flex: 0 0 auto; min-height: 40px; }
 
@@ -153,7 +156,7 @@ body { overflow-x: hidden; }
   .empty-icon { margin-bottom: 22px; }
   .empty-workspace h1 { font-size: clamp(30px, 7.6vw, 38px); line-height: 1.13; }
   .empty-workspace > p:not(.eyebrow) { max-width: 38ch; margin: 13px auto 22px; font-size: 15px; }
-  .topic-composer { padding: 14px; border-radius: 12px; }
+  .topic-composer { padding: 14px; border-radius: 16px; }
   .topic-composer textarea { min-height: 88px; font-size: 16px; }
   .composer-bottom { align-items: stretch; flex-direction: column; gap: 10px; }
   .composer-bottom button { width: 100%; min-height: 48px; }
@@ -166,9 +169,9 @@ body { overflow-x: hidden; }
   .stage-row { grid-template-columns: 18px minmax(0,1fr) auto; gap: 8px; }
   .stage-state { max-width: 38vw; margin-left: 0; text-align: right; }
   .draft-card { margin-left: 0; }
-  .followup-composer { width: calc(100% - 20px); margin-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .followup-composer { width: calc(100% - 28px); margin-bottom: max(14px, env(safe-area-inset-bottom)); }
   .followup-composer textarea { font-size: 16px; }
-  .action-chips { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
+  .action-chips { max-width: 100%; flex-wrap: wrap; overflow: visible; }
   .paper-panel:not(.paper-panel-overlay) { display: none; }
   .paper-panel-overlay { position: fixed; z-index: 80; inset: 0; width: 100%; max-width: 100%; height: 100vh; height: 100dvh; }
   .paper-panel-overlay .paper-panel-header { padding-right: max(12px, env(safe-area-inset-right)); padding-left: max(12px, env(safe-area-inset-left)); }
