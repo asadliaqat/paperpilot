@@ -37,13 +37,13 @@ def _set_cookie(response: Response, token: str) -> None:
         max_age=settings.session_ttl_days * 24 * 60 * 60,
         httponly=True,
         secure=settings.session_cookie_secure,
-        samesite="strict",
+        samesite="none",
         path="/",
     )
 
 
 def _clear_cookie(response: Response) -> None:
-    response.delete_cookie(settings.session_cookie_name, path="/", httponly=True, secure=settings.session_cookie_secure, samesite="strict")
+    response.delete_cookie(settings.session_cookie_name, path="/", httponly=True, secure=settings.session_cookie_secure, samesite="none")
 
 
 def _public_user(user: dict) -> dict[str, str]:
