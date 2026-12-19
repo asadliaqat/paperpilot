@@ -95,8 +95,10 @@ function PaperContents({ result }) {
 
 function Workspace({ user, onSignOut }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() => window.matchMedia("(max-width: 760px)").matches);
   const mobileNavToggle = useRef(null);
   const mobileNavPanel = useRef(null);
+  const wasMobileNavOpen = useRef(false);
   const [history, setHistory] = useState([]);
   const [deletingConversationId, setDeletingConversationId] = useState(null);
   const [job, setJob] = useState(null);
@@ -119,14 +121,30 @@ function Workspace({ user, onSignOut }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!mobileNavOpen) return undefined;
+    const query = window.matchMedia("(max-width: 760px)");
+    const updateViewport = () => {
+      setIsMobileViewport(query.matches);
+      if (!query.matches) setMobileNavOpen(false);
+    };
+    updateViewport();
+    query.addEventListener("change", updateViewport);
+    return () => query.removeEventListener("change", updateViewport);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileNavOpen) {
+      if (wasMobileNavOpen.current && isMobileViewport) mobileNavToggle.current?.focus();
+      wasMobileNavOpen.current = false;
+      return undefined;
+    }
+    wasMobileNavOpen.current = true;
     mobileNavPanel.current?.querySelector(".mobile-nav-close")?.focus();
     function onKeyDown(event) {
       if (event.key === "Escape") setMobileNavOpen(false);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileNavOpen]);
+  }, [mobileNavOpen, isMobileViewport]);
 
   function trapMobileNavFocus(event) {
     if (!mobileNavOpen || event.key !== "Tab") return;
@@ -306,8 +324,8 @@ function Workspace({ user, onSignOut }) {
   function createNew() { setMobileNavOpen(false); setJob(null); setPaper(null); setConversationId(null); setMessages([]); setActiveAction(false); setPaperOpen(false); setMessageText(""); setMessageAction("auto"); setTopic(""); setTopicError(""); setError(""); }
 
   return <main className="workspace">
-    {mobileNavOpen && <button className="mobile-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
-    <aside ref={mobileNavPanel} className={`workspace-sidebar${mobileNavOpen ? " mobile-nav-open" : ""}`} id="research-navigation" aria-label="Research navigation" role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen || undefined} aria-hidden={!mobileNavOpen && window.matchMedia("(max-width: 760px)").matches} onKeyDown={trapMobileNavFocus}>
+    {mobileNavOpen && <button className="mobile-nav-backdrop" type="button" tabIndex={-1} aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
+    <aside ref={mobileNavPanel} className={`workspace-sidebar${mobileNavOpen ? " mobile-nav-open" : ""}`} id="research-navigation" aria-label="Research navigation" role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen || undefined} aria-hidden={isMobileViewport && !mobileNavOpen} inert={isMobileViewport && !mobileNavOpen ? true : undefined} onKeyDown={trapMobileNavFocus}>
       <div className="sidebar-heading"><div className="workspace-brand"><BrandLockup/></div><button className="mobile-nav-close" type="button" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation">×</button></div>
       <button className="new-research-button" onClick={createNew}><span aria-hidden="true">＋</span><span>New research</span></button>
       <div className="history-heading">Recent research</div>
@@ -322,7 +340,7 @@ function Workspace({ user, onSignOut }) {
       }) : <p className="sidebar-muted">Your research history will appear here.</p>}</div>
       <div className="account-menu"><span className="user-avatar">{user.email.slice(0,1).toUpperCase()}</span><span className="account-email">{user.email}</span><button onClick={() => { setMobileNavOpen(false); onSignOut(); }} aria-label="Sign out" title="Sign out">↗</button></div>
     </aside>
-    <section className="workspace-main">
+    <section className="workspace-main" inert={mobileNavOpen ? true : undefined}>
       <header className="workspace-topbar"><button ref={mobileNavToggle} className="mobile-nav-toggle" type="button" aria-label="Open navigation" aria-controls="research-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}><span/><span/><span/></button><div className="topbar-title">{job ? job.topic : "Research workspace"}</div><span className="workspace-user">{user.email}</span></header>
       <div className="workspace-body">
         <div className={`conversation-pane${job ? " has-conversation" : " is-empty-state"}`}>
