@@ -18,6 +18,92 @@ function BrandLockup({ className = "" }) {
   </span>;
 }
 
+function renderInlineMarkdown(text, keyPrefix) {
+  const tokenPattern = /(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*(.+?)\*\*|__(.+?)__|\*(?!\s)(.+?)\*|_(?!\s)(.+?)_|`([^`]+)`)/g;
+  const nodes = [];
+  let cursor = 0;
+  let match;
+  let index = 0;
+  while ((match = tokenPattern.exec(text)) !== null) {
+    if (match.index > cursor) nodes.push(text.slice(cursor, match.index));
+    const key = `${keyPrefix}-${index++}`;
+    if (match[2]) nodes.push(<a key={key} href={match[3]} target="_blank" rel="noopener noreferrer">{match[2]}</a>);
+    else if (match[4] || match[5]) nodes.push(<strong key={key}>{match[4] || match[5]}</strong>);
+    else if (match[6] || match[7]) nodes.push(<em key={key}>{match[6] || match[7]}</em>);
+    else nodes.push(<code key={key}>{match[8]}</code>);
+    cursor = tokenPattern.lastIndex;
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor));
+  return nodes;
+}
+
+function MessageContent({ content }) {
+  const blocks = [];
+  let paragraph = [];
+  let list = null;
+  let quote = [];
+  let code = null;
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    const text = paragraph.join(" ").trim();
+    const heading = text.match(/^\*\*(.+)\*\*$/);
+    blocks.push(heading ? { type: "heading", text: heading[1] } : { type: "paragraph", text });
+    paragraph = [];
+  };
+  const flushList = () => { if (list) blocks.push(list); list = null; };
+  const flushQuote = () => { if (quote.length) blocks.push({ type: "quote", text: quote.join(" ") }); quote = []; };
+
+  for (const line of String(content || "").replace(/\r\n?/g, "\n").split("\n")) {
+    if (/^\s*```/.test(line)) {
+      flushParagraph(); flushList(); flushQuote();
+      if (code === null) code = [];
+      else { blocks.push({ type: "code", text: code.join("\n") }); code = null; }
+      continue;
+    }
+    if (code !== null) { code.push(line); continue; }
+    const trimmed = line.trim();
+    if (!trimmed) { flushParagraph(); flushList(); flushQuote(); continue; }
+    const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (heading) {
+      flushParagraph(); flushList(); flushQuote();
+      blocks.push({ type: "heading", text: heading[2] });
+      continue;
+    }
+    if (/^>\s?/.test(trimmed)) {
+      flushParagraph(); flushList();
+      quote.push(trimmed.replace(/^>\s?/, ""));
+      continue;
+    }
+    flushQuote();
+    const numbered = trimmed.match(/^(\d+)[.)]\s+(.+)$/);
+    const bulleted = trimmed.match(/^[-+*]\s+(.+)$/);
+    if (numbered || bulleted) {
+      flushParagraph();
+      const type = numbered ? "ordered" : "unordered";
+      if (list && list.type !== type) flushList();
+      if (!list) list = { type, start: numbered ? Number(numbered[1]) : 1, items: [] };
+      list.items.push(numbered ? numbered[2] : bulleted[1]);
+      continue;
+    }
+    if (list) list.items[list.items.length - 1] += ` ${trimmed}`;
+    else paragraph.push(trimmed);
+  }
+  flushParagraph(); flushList(); flushQuote();
+  if (code !== null) blocks.push({ type: "code", text: code.join("\n") });
+
+  return <div className="message-markdown">{blocks.map((block, index) => {
+    const key = `block-${index}`;
+    if (block.type === "heading") return <h3 key={key}>{renderInlineMarkdown(block.text, key)}</h3>;
+    if (block.type === "ordered" || block.type === "unordered") {
+      const ListTag = block.type === "ordered" ? "ol" : "ul";
+      return <ListTag key={key} start={block.type === "ordered" && block.start !== 1 ? block.start : undefined}>{block.items.map((item, itemIndex) => <li key={`${key}-${itemIndex}`}>{renderInlineMarkdown(item, `${key}-${itemIndex}`)}</li>)}</ListTag>;
+    }
+    if (block.type === "quote") return <blockquote key={key}>{renderInlineMarkdown(block.text, key)}</blockquote>;
+    if (block.type === "code") return <pre key={key}><code>{block.text}</code></pre>;
+    return <p key={key}>{renderInlineMarkdown(block.text, key)}</p>;
+  })}</div>;
+}
+
 function EyeIcon({ hidden }) {
   return hidden ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.6 4.7 9.5 6.2a1.5 1.5 0 0 1 0 1.6 15 15 0 0 1-3.1 3.5M6.2 6.3a15.4 15.4 0 0 0-3.7 4.9 1.5 1.5 0 0 0 0 1.6C3.4 14.3 6.8 19 12 19c.8 0 1.6-.1 2.3-.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg> : <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.8 12s3.3-6.3 9.2-6.3S21.2 12 21.2 12 17.9 18.3 12 18.3 2.8 12 2.8 12Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.7"/></svg>;
 }
@@ -113,6 +199,7 @@ function Workspace({ user, onSignOut }) {
   const paperOpenButton = useRef(null);
   const paperCloseButton = useRef(null);
   const paperPanelRoot = useRef(null);
+  const followupTextarea = useRef(null);
   const messageEnd = useRef(null);
   const [topic, setTopic] = useState("");
   const [topicError, setTopicError] = useState("");
@@ -179,6 +266,14 @@ function Workspace({ user, onSignOut }) {
   }
 
   useEffect(() => { loadHistory(); }, []);
+
+  useEffect(() => {
+    const textarea = followupTextarea.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`;
+    textarea.style.overflowY = textarea.scrollHeight > 120 ? "auto" : "hidden";
+  }, [messageText, paper]);
 
   useEffect(() => {
     const query = window.matchMedia("(max-width: 920px)");
@@ -355,11 +450,11 @@ function Workspace({ user, onSignOut }) {
                   {job.error && <div className="job-error">{job.error}</div>}
                   {paper && <PaperDraftCard paper={paper.paper} quality={paper.quality_status} onOpen={() => setPaperOpen(true)} onDownload={downloadDocx} canDownload={job.docx_available} openButtonRef={paperOpenButton} />}
                 </div></div>
-                <div className="conversation-messages">{messages.map((message) => <div className={`chat-message chat-${message.role}`} key={message.id}><div className={`message-avatar ${message.role === "user" ? "user-avatar" : "assistant-avatar"}`}>{message.role === "user" ? user.email.slice(0,1).toUpperCase() : <BrandMark/>}</div><div><div className="message-label">{message.role === "user" ? "You" : "PaperPilot"}</div><p>{message.content}</p></div></div>)}{activeAction && <div className="chat-message chat-assistant" role="status"><div className="message-avatar assistant-avatar"><BrandMark/></div><div><div className="message-label">PaperPilot</div><p className="action-working">Working on your request…</p></div></div>}<div ref={messageEnd}/></div>
+                <div className="conversation-messages">{messages.map((message) => <div className={`chat-message chat-${message.role}`} key={message.id}><div className={`message-avatar ${message.role === "user" ? "user-avatar" : "assistant-avatar"}`}>{message.role === "user" ? user.email.slice(0,1).toUpperCase() : <BrandMark/>}</div><div><div className="message-label">{message.role === "user" ? "You" : "PaperPilot"}</div>{message.role === "assistant" ? <MessageContent content={message.content}/> : <p>{message.content}</p>}</div></div>)}{activeAction && <div className="chat-message chat-assistant" role="status"><div className="message-avatar assistant-avatar"><BrandMark/></div><div><div className="message-label">PaperPilot</div><p className="action-working">Working on your request…</p></div></div>}<div ref={messageEnd}/></div>
                 {job.warnings?.length > 0 && <details className="warning-list"><summary>Research details</summary><ul>{job.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></details>}
               </div>
             </div>
-            {paper && <form className="followup-composer" onSubmit={sendMessage} aria-label="Continue the research conversation"><div className="action-chips" aria-label="Follow-up type">{[["auto","Ask or edit"],["question","Ask about paper"],["edit","Revise draft"],["add_evidence","Add evidence"],["undo","Undo"]].map(([value,label])=><button type="button" key={value} className={messageAction===value?"selected":""} aria-pressed={messageAction===value} onClick={()=>setMessageAction(value)} disabled={activeAction}>{label}</button>)}</div><textarea value={messageText} onChange={(e)=>setMessageText(e.target.value)} placeholder={messageAction==="question"?"Ask about the paper or its sources…":"Ask a question or tell PaperPilot what to change…"} rows={2} maxLength={4000} aria-label="Follow-up message" disabled={activeAction}/><div className="composer-bottom"><span>{activeAction?"Working on your request…":"Your paper and conversation stay together."}</span><button type="submit" disabled={busy||activeAction||!messageText.trim()}>{busy?"Sending…":"Send"}<span aria-hidden="true">→</span></button></div></form>}
+            {paper && <form className="followup-composer" onSubmit={sendMessage} aria-label="Continue the research conversation"><label className="visually-hidden" htmlFor="followup-action">Message type</label><select id="followup-action" className="followup-action" value={messageAction} onChange={(event)=>setMessageAction(event.target.value)} disabled={activeAction}><option value="auto">Ask or edit</option><option value="question">Ask about paper</option><option value="edit">Revise draft</option><option value="add_evidence">Add evidence</option><option value="undo">Undo</option></select><textarea ref={followupTextarea} value={messageText} onChange={(event)=>setMessageText(event.target.value)} placeholder={messageAction==="question"?"Ask about the paper or its sources…":"Ask a question or tell PaperPilot what to change…"} rows={1} maxLength={4000} aria-label="Follow-up message" disabled={activeAction}/><div className="composer-bottom"><span>{messageText.length}/4000</span><button type="submit" disabled={busy||activeAction||!messageText.trim()}>{busy?"Sending…":"Send"}<span aria-hidden="true">→</span></button></div></form>}
           </>}
         </div>
         {paper && paperOpen && <aside ref={paperPanelRoot} className={`paper-panel${paperPanelIsOverlay ? " paper-panel-overlay" : ""}`} role={paperPanelIsOverlay ? "dialog" : "complementary"} aria-label="Research paper" aria-modal={paperPanelIsOverlay || undefined} onKeyDown={trapPaperFocus}>
