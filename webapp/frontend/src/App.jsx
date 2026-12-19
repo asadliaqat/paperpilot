@@ -104,6 +104,75 @@ function MessageContent({ content }) {
   })}</div>;
 }
 
+const FOLLOWUP_ACTIONS = [
+  { value: "auto", label: "Ask or edit", description: "Ask a question or request a change." },
+  { value: "question", label: "Ask about paper", description: "Get an answer grounded in this paper." },
+  { value: "edit", label: "Revise draft", description: "Improve or rewrite part of the draft." },
+  { value: "add_evidence", label: "Add evidence", description: "Find more sources for your research." },
+  { value: "undo", label: "Undo", description: "Revert the latest draft revision." },
+];
+
+function FollowupActionMenu({ value, onChange, disabled }) {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(Math.max(0, FOLLOWUP_ACTIONS.findIndex((action) => action.value === value)));
+  const root = useRef(null);
+  const trigger = useRef(null);
+  const optionRefs = useRef([]);
+  const selected = FOLLOWUP_ACTIONS.find((action) => action.value === value) || FOLLOWUP_ACTIONS[0];
+  const menuId = "followup-action-menu";
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const selectedIndex = Math.max(0, FOLLOWUP_ACTIONS.findIndex((action) => action.value === value));
+    setActiveIndex(selectedIndex);
+    requestAnimationFrame(() => optionRefs.current[selectedIndex]?.focus());
+    const dismissOutside = (event) => { if (!root.current?.contains(event.target)) setOpen(false); };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [open, value]);
+
+  function closeMenu(restoreFocus = false) {
+    setOpen(false);
+    if (restoreFocus) requestAnimationFrame(() => trigger.current?.focus());
+  }
+
+  function moveActive(index) {
+    const next = (index + FOLLOWUP_ACTIONS.length) % FOLLOWUP_ACTIONS.length;
+    setActiveIndex(next);
+    optionRefs.current[next]?.focus();
+  }
+
+  function handleMenuKeyDown(event, index) {
+    if (event.key === "ArrowDown") { event.preventDefault(); moveActive(index + 1); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); moveActive(index - 1); }
+    else if (event.key === "Home") { event.preventDefault(); moveActive(0); }
+    else if (event.key === "End") { event.preventDefault(); moveActive(FOLLOWUP_ACTIONS.length - 1); }
+    else if (event.key === "Escape") { event.preventDefault(); closeMenu(true); }
+    else if (event.key === "Tab") closeMenu();
+  }
+
+  function choose(action) {
+    onChange(action.value);
+    closeMenu(true);
+  }
+
+  return <div className="followup-action-shell" ref={root}>
+    <button ref={trigger} type="button" className="followup-action-trigger" aria-label={`Message action: ${selected.label}`} aria-haspopup="listbox" aria-expanded={open} aria-controls={menuId} disabled={disabled} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); }
+      else if (event.key === "Escape" && open) closeMenu();
+    }}>
+      <span>{selected.label}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.5 4.5 4 4.5-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+    </button>
+    {open && <div className="followup-action-popover" id={menuId} role="listbox" aria-label="Choose how PaperPilot should respond">
+      <div className="followup-action-heading">Choose an action</div>
+      {FOLLOWUP_ACTIONS.map((action, index) => <button key={action.value} ref={(element) => { optionRefs.current[index] = element; }} type="button" role="option" aria-selected={value === action.value} tabIndex={activeIndex === index ? 0 : -1} className={`followup-action-option${value === action.value ? " selected" : ""}`} onClick={() => choose(action)} onFocus={() => setActiveIndex(index)} onKeyDown={(event) => handleMenuKeyDown(event, index)}>
+        <span className="followup-action-copy"><strong>{action.label}</strong><small>{action.description}</small></span>
+        {value === action.value && <svg className="followup-action-check" viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 10.3 3.6 3.4 7.4-7.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+      </button>)}
+    </div>}
+  </div>;
+}
+
 function EyeIcon({ hidden }) {
   return hidden ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.6 4.7 9.5 6.2a1.5 1.5 0 0 1 0 1.6 15 15 0 0 1-3.1 3.5M6.2 6.3a15.4 15.4 0 0 0-3.7 4.9 1.5 1.5 0 0 0 0 1.6C3.4 14.3 6.8 19 12 19c.8 0 1.6-.1 2.3-.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg> : <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.8 12s3.3-6.3 9.2-6.3S21.2 12 21.2 12 17.9 18.3 12 18.3 2.8 12 2.8 12Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.7"/></svg>;
 }
@@ -454,7 +523,7 @@ function Workspace({ user, onSignOut }) {
                 {job.warnings?.length > 0 && <details className="warning-list"><summary>Research details</summary><ul>{job.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></details>}
               </div>
             </div>
-            {paper && <form className="followup-composer" onSubmit={sendMessage} aria-label="Continue the research conversation"><label className="visually-hidden" htmlFor="followup-action">Message type</label><select id="followup-action" className="followup-action" value={messageAction} onChange={(event)=>setMessageAction(event.target.value)} disabled={activeAction}><option value="auto">Ask or edit</option><option value="question">Ask about paper</option><option value="edit">Revise draft</option><option value="add_evidence">Add evidence</option><option value="undo">Undo</option></select><textarea ref={followupTextarea} value={messageText} onChange={(event)=>setMessageText(event.target.value)} placeholder={messageAction==="question"?"Ask about the paper or its sources…":"Ask a question or tell PaperPilot what to change…"} rows={1} maxLength={4000} aria-label="Follow-up message" disabled={activeAction}/><div className="composer-bottom"><span>{messageText.length}/4000</span><button type="submit" disabled={busy||activeAction||!messageText.trim()}>{busy?"Sending…":"Send"}<span aria-hidden="true">→</span></button></div></form>}
+            {paper && <form className="followup-composer" onSubmit={sendMessage} aria-label="Continue the research conversation"><FollowupActionMenu value={messageAction} onChange={setMessageAction} disabled={activeAction}/><textarea ref={followupTextarea} value={messageText} onChange={(event)=>setMessageText(event.target.value)} placeholder={messageAction==="question"?"Ask about the paper or its sources…":"Ask a question or tell PaperPilot what to change…"} rows={1} maxLength={4000} aria-label="Follow-up message" disabled={activeAction}/><div className="composer-bottom"><span>{messageText.length}/4000</span><button type="submit" disabled={busy||activeAction||!messageText.trim()}>{busy?"Sending…":"Send"}<span aria-hidden="true">→</span></button></div></form>}
           </>}
         </div>
         {paper && paperOpen && <aside ref={paperPanelRoot} className={`paper-panel${paperPanelIsOverlay ? " paper-panel-overlay" : ""}`} role={paperPanelIsOverlay ? "dialog" : "complementary"} aria-label="Research paper" aria-modal={paperPanelIsOverlay || undefined} onKeyDown={trapPaperFocus}>
