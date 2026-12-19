@@ -94,6 +94,7 @@ function PaperContents({ result }) {
 }
 
 function Workspace({ user, onSignOut }) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [history, setHistory] = useState([]);
   const [deletingConversationId, setDeletingConversationId] = useState(null);
   const [job, setJob] = useState(null);
@@ -114,6 +115,15 @@ function Workspace({ user, onSignOut }) {
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+    function onKeyDown(event) {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileNavOpen]);
 
   async function loadHistory() {
     setLoadingHistory(true);
@@ -189,6 +199,7 @@ function Workspace({ user, onSignOut }) {
       const result = await loadSavedPaper(data.job, apiRequest);
       if (result) setPaper(result);
     } catch (e) { setError(e.message); }
+    finally { setMobileNavOpen(false); }
   }
 
   useEffect(() => {
@@ -279,11 +290,12 @@ function Workspace({ user, onSignOut }) {
     } catch (e) { setError(e.message); }
   }
 
-  function createNew() { setJob(null); setPaper(null); setConversationId(null); setMessages([]); setActiveAction(false); setPaperOpen(false); setMessageText(""); setMessageAction("auto"); setTopic(""); setTopicError(""); setError(""); }
+  function createNew() { setMobileNavOpen(false); setJob(null); setPaper(null); setConversationId(null); setMessages([]); setActiveAction(false); setPaperOpen(false); setMessageText(""); setMessageAction("auto"); setTopic(""); setTopicError(""); setError(""); }
 
   return <main className="workspace">
-    <aside className="workspace-sidebar" aria-label="Research navigation">
-      <div className="workspace-brand"><BrandLockup/></div>
+    {mobileNavOpen && <button className="mobile-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
+    <aside className={`workspace-sidebar${mobileNavOpen ? " mobile-nav-open" : ""}`} id="research-navigation" aria-label="Research navigation" aria-hidden={!mobileNavOpen && window.matchMedia("(max-width: 760px)").matches}>
+      <div className="sidebar-heading"><div className="workspace-brand"><BrandLockup/></div><button className="mobile-nav-close" type="button" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation">×</button></div>
       <button className="new-research-button" onClick={createNew}><span aria-hidden="true">＋</span><span>New research</span></button>
       <div className="history-heading">Recent research</div>
       <div className="history-list">{loadingHistory ? <p className="sidebar-muted">Loading research…</p> : history.length ? history.map((item) => {
@@ -295,10 +307,10 @@ function Workspace({ user, onSignOut }) {
           </button>
         </div>;
       }) : <p className="sidebar-muted">Your research history will appear here.</p>}</div>
-      <div className="account-menu"><span className="user-avatar">{user.email.slice(0,1).toUpperCase()}</span><span className="account-email">{user.email}</span><button onClick={onSignOut} aria-label="Sign out" title="Sign out">↗</button></div>
+      <div className="account-menu"><span className="user-avatar">{user.email.slice(0,1).toUpperCase()}</span><span className="account-email">{user.email}</span><button onClick={() => { setMobileNavOpen(false); onSignOut(); }} aria-label="Sign out" title="Sign out">↗</button></div>
     </aside>
     <section className="workspace-main">
-      <header className="workspace-topbar"><div className="topbar-title">{job ? job.topic : "Research workspace"}</div><span className="workspace-user">{user.email}</span></header>
+      <header className="workspace-topbar"><button className="mobile-nav-toggle" type="button" aria-label="Open navigation" aria-controls="research-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}><span/><span/><span/></button><div className="topbar-title">{job ? job.topic : "Research workspace"}</div><span className="workspace-user">{user.email}</span></header>
       <div className="workspace-body">
         <div className={`conversation-pane${job ? " has-conversation" : " is-empty-state"}`}>
           {!job ? <div className="conversation-scroll empty-scroll"><div className="empty-workspace"><div className="empty-icon"><BrandWordmark className="empty-wordmark" /></div><h1>What are you researching?</h1><p>Start with a topic. Your sources, draft, and follow-up conversation will stay together.</p><form className="topic-composer" onSubmit={startResearch}><textarea value={topic} onChange={(e) => { setTopic(e.target.value); setTopicError(""); }} placeholder="For example: How does urban tree cover affect summer heat in large cities?" rows={3} maxLength={301} aria-label="Research topic"/><div className="composer-bottom"><span>{topic.length}/300 characters · at least 3 words</span><button type="submit" disabled={busy}>{busy ? "Starting…" : "Start research"}<span aria-hidden="true">→</span></button></div></form>{topicError && <p className="field-error composer-error" role="alert">{topicError}</p>}</div></div> : <>
