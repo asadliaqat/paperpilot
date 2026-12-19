@@ -228,6 +228,14 @@ body { overflow-x: hidden; }
 .followup-composer .composer-bottom { min-height: 42px; flex-direction: row; align-items: center; gap: 12px; padding-top: 6px; border-top: 0; }
 .followup-composer .composer-bottom > span { color: #9298aa; font-size: 11px; }
 .followup-composer .composer-bottom button { width: auto; min-width: 92px; min-height: 42px; justify-content: center; padding: 8px 13px; border-radius: 12px; font-size: 13px; }
+.topic-composer .composer-bottom .start-research-button { position: relative; min-width: 176px; min-height: 48px; gap: 11px; overflow: hidden; padding: 11px 18px; border: 1px solid #2635ec; border-radius: 12px; color: #fff; background: linear-gradient(110deg, #1725ee 0%, #293cf4 58%, #5149ed 100%); box-shadow: 0 7px 18px rgba(23,37,238,.19); font-size: 14px; font-weight: 650; letter-spacing: -.01em; transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; }
+.start-research-button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 23px rgba(23,37,238,.25); filter: saturate(1.08); }
+.start-research-button:active:not(:disabled) { transform: translateY(0) scale(.99); box-shadow: 0 4px 10px rgba(23,37,238,.18); }
+.start-research-button:focus-visible { outline: 3px solid rgba(23,37,238,.28); outline-offset: 3px; }
+.start-research-button:disabled { cursor: wait; opacity: .72; }
+.start-research-arrow { display: inline-flex; width: 19px; height: 19px; align-items: center; justify-content: center; transition: transform .18s ease; }
+.start-research-arrow svg { display: block; width: 18px; height: 18px; }
+.start-research-button:hover:not(:disabled) .start-research-arrow { transform: translateX(4px); }
 
 @media (max-width: 760px) {
   .message-markdown { font-size: 15px; line-height: 1.72; }
@@ -241,17 +249,39 @@ body { overflow-x: hidden; }
 .conversation-pane.is-empty-state::before {
   content: "";
   background:
-    radial-gradient(ellipse at 18% 25%, rgba(23,37,238,.9), transparent 46%),
-    radial-gradient(ellipse at 82% 32%, rgba(114,91,255,.78), transparent 43%),
-    radial-gradient(ellipse at 48% 88%, rgba(81,166,255,.72), transparent 48%);
-  opacity: .1;
-  animation: paperpilot-gradient-drift 24s ease-in-out infinite alternate;
+    radial-gradient(ellipse at 18% 25%, rgba(23,37,238,.9), transparent 48%),
+    radial-gradient(ellipse at 82% 32%, rgba(114,91,255,.8), transparent 46%),
+    radial-gradient(ellipse at 48% 88%, rgba(81,166,255,.76), transparent 50%);
+  background-size: 125% 128%;
+  filter: blur(34px) saturate(142%);
+  opacity: .2;
+  animation: paperpilot-water-drift 18s ease-in-out infinite alternate;
 }
-.conversation-pane.has-conversation::before { opacity: 0; animation: none; }
-@keyframes paperpilot-gradient-drift {
-  from { transform: translate3d(-1.2%, -.6%, 0) scale(1); }
-  to { transform: translate3d(1.2%, .8%, 0) scale(1.05); }
+.conversation-pane.is-empty-state::after {
+  position: absolute;
+  z-index: -1;
+  inset: -8%;
+  border-radius: 44%;
+  background:
+    linear-gradient(122deg, transparent 28%, rgba(255,255,255,.65) 43%, rgba(255,255,255,.08) 50%, transparent 62%),
+    radial-gradient(ellipse at 38% 48%, rgba(255,255,255,.62), transparent 55%);
+  content: "";
+  filter: blur(24px);
+  opacity: .48;
+  pointer-events: none;
+  animation: paperpilot-glass-ripple 23s ease-in-out infinite alternate;
+}
+.conversation-pane.has-conversation::before, .conversation-pane.has-conversation::after { opacity: 0; animation: none; }
+@keyframes paperpilot-water-drift {
+  0% { transform: translate3d(-1.2%, -.6%, 0) scale(1) rotate(-1deg); background-position: 0% 30%, 100% 20%, 45% 100%; }
+  50% { transform: translate3d(.8%, .3%, 0) scale(1.035) rotate(.6deg); }
+  100% { transform: translate3d(1.4%, .9%, 0) scale(1.06) rotate(1.2deg); background-position: 35% 65%, 55% 80%, 10% 25%; }
+}
+@keyframes paperpilot-glass-ripple {
+  from { transform: translate3d(-1%, 1%, 0) rotate(-2deg) scale(1); }
+  to { transform: translate3d(1.4%, -1%, 0) rotate(2deg) scale(1.06); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .conversation-pane.is-empty-state::before { animation: none; }
+  .conversation-pane.is-empty-state::before, .conversation-pane.is-empty-state::after { animation: none; }
+  .start-research-button, .start-research-arrow { transition: none; }
 }
