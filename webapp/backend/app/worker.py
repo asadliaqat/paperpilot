@@ -491,6 +491,7 @@ def process_job(job: dict) -> None:
 def run_worker() -> None:
     settings.web_state_dir.mkdir(parents=True, exist_ok=True)
     reconciled = False
+    database_ready = False
     while True:
         try:
             if get_database() is None:
@@ -500,6 +501,9 @@ def run_worker() -> None:
             if db is None:
                 time.sleep(settings.worker_poll_seconds)
                 continue
+            if not database_ready:
+                print("PaperPilot worker connected to MongoDB; polling research and conversation jobs.")
+                database_ready = True
             if not reconciled:
                 # The MVP runs one worker process, so these are jobs abandoned by its last run.
                 abandoned = list(db.research_jobs.find({"status": "running", "task_type": "conversation_action"}, {"_id": 1, "conversation_id": 1, "message_id": 1, "user_id": 1}))
@@ -528,6 +532,7 @@ def run_worker() -> None:
                 time.sleep(settings.worker_poll_seconds)
         except PyMongoError as exc:
             close_mongodb()
+            database_ready = False
             print(f"PaperPilot worker database unavailable ({type(exc).__name__}); retrying.")
             time.sleep(max(settings.worker_poll_seconds, 3))
 
