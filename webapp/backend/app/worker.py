@@ -282,6 +282,14 @@ def process_conversation_action(job: dict) -> None:
             raise RuntimeError("The draft changed before this request started. Refresh the conversation and try again.")
         session_path = base.get("session_path") or session_file_for_job(settings.web_state_dir, base["_id"])
         session = core.load_state(session_path)
+        # MongoDB is the durable source for follow-up state across worker
+        # restarts or service instances. Keep compatibility with sessions
+        # created before this field existed.
+        if "pending_clarification" in conversation:
+            if conversation.get("pending_clarification"):
+                session["pending_clarification"] = conversation["pending_clarification"]
+            else:
+                session.pop("pending_clarification", None)
         action = job.get("action", "auto")
         if action == "question":
             prior_messages=list(db.conversation_messages.find({"conversation_id":conv_id,"_id":{"$ne":message["_id"]},"status":"complete"},{"role":1,"content":1,"created_at":1}).sort("created_at",-1).limit(8))
@@ -296,6 +304,17 @@ def process_conversation_action(job: dict) -> None:
             elif action == "add_evidence" and not any(term in command.lower() for term in ("add more", "find more", "search for more")):
                 command = "find more " + command
             result = pipeline.edit(command, session, force_edit=(action == "edit"))
+            pending_update = {"$set": {"updated_at": now_utc()}}
+            if session.get("pending_clarification"):
+                pending_update["$set"]["pending_clarification"] = session["pending_clarification"]
+            else:
+                pending_update["$unset"] = {"pending_clarification": ""}
+            try:
+                db.conversations.update_one({"_id": conv_id}, pending_update)
+            except PyMongoError as exc:
+                # The pipeline session is also saved to disk; a Mongo hiccup
+                # should not turn a completed paper edit into a false failure.
+                logging.warning("PaperPilot could not sync pending chat state (%s).", type(exc).__name__)
             changed = bool(result.get("applied"))
             reply = str(result.get("message") or ("The draft was updated." if changed else "I could not apply that change. The draft is unchanged."))
             changed_sections = result.get("changed_section_ids", [])

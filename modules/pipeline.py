@@ -1076,11 +1076,20 @@ def interpret_edit(message,session,force_edit=False):
         for s in sections:
             if s["heading"].lower() in low:result["target_section_ids"].append(s["section_id"])
         return result
-    patterns=[("SHORTEN",r"\b(shorten|make .* shorter|condense|more concise)\b"),("EXPAND",r"\b(expand|add more detail)\b"),("REMOVE_SOURCE",r"\b(remove|delete)\s+(?:source\s*)?(?:\[?(\d+)\]?)?"),("ADD_MORE",r"\b(add more|find more|search for more)\b"),("TONE",r"\b(formal|simpler|more concise|neutral tone|more natural|less generic|less ai[- ]generated|polish)\b"),("REWRITE",r"\b(rewrite|regenerate|rephrase|improve|make .* natural)\b")]
+    patterns=[
+        ("SHORTEN",r"\b(shorten|make .* shorter|condense|more concise)\b"),
+        ("EXPAND",r"\b(expand|add more detail|add .* detail|make .* more detailed|elaborate)\b"),
+        ("REMOVE_SOURCE",r"\b(remove|delete)\s+(?:source\s*)?(?:\[?(\d+)\]?)?"),
+        ("ADD_MORE",r"\b(?:find|search for|look for|add)\b.{0,50}\b(?:new|more|recent|additional|latest)?\s*(?:academic )?(?:studies|sources|evidence|research|papers)\b"),
+        ("TONE",r"\b(formal|simpler|neutral tone|more natural|less generic|less ai[- ]generated|polish)\b"),
+        ("REWRITE",r"\b(rewrite|revise|regenerate|rephrase|improve|make .* natural)\b"),
+    ]
     for intent,pat in patterns:
         m=re.search(pat,low)
-        if m:result["intent"]=intent
-        if intent=="REMOVE_SOURCE" and m and m.group(2):result["params"]["reference_number"]=int(m.group(2))
+        if m:
+            result["intent"]=intent
+            if intent=="REMOVE_SOURCE" and m.lastindex and m.group(2):result["params"]["reference_number"]=int(m.group(2))
+            break
     if result["intent"]=="REMOVE_SOURCE" and not result["params"].get("reference_number"):
         m=re.search(r"\[(\d+)\]",low)
         if m:result["params"]["reference_number"]=int(m.group(1))
@@ -1238,12 +1247,9 @@ def execute_edit(request,session):
         instruction=request.get("instruction","")
         if intent=="SHORTEN":sec["target_words"]=max(60,int(sec.get("word_count",100)*.6))
         if intent=="EXPAND":
-            already={cid for x in sections for sent in x.get("sentences",[]) for cid in sent.get("claim_ids",[])}
-            terms=set(key_terms(sec.get("heading","")+" "+sec.get("purpose","")))
-            unused=[c for c in store.usable_claims() if c["claim_id"] not in already and (not terms or any(t in normalize(c["text"]) for t in terms))]
-            unused=sorted(unused,key=lambda c:(len(c.get("corroborated_by",[])),c.get("source_id")),reverse=True)[:5]
-            if not unused:return {"applied":False,"message":"No unused validated claims fit this section. Try ADD_MORE to search for evidence.","changed_section_ids":[],"warnings":[],"new_versions":[]}
-            claims=list({c["claim_id"]:c for c in claims+unused}.values());sec["claim_ids"]=list({c["claim_id"]:c for c in claims}.keys());sec["target_words"]=min(session["settings"]["SECTION_MAX_WORDS"],int(sec.get("word_count",120)*1.5))
+            # Expanding prose should use the section's current evidence. A source
+            # search is a separate ADD_MORE operation and must be requested.
+            sec["target_words"]=min(session["settings"]["SECTION_MAX_WORDS"],max(int(sec.get("target_words",120)),int(sec.get("word_count",120)*1.35)))
         draft=write_section(session["topic"],sec,claims,"",instruction,session["settings"]);issues=[x for x in check_section(draft,by,sec.get("target_words"),session["settings"]) if x["severity"]=="block"]
         if issues:continue
         old=sections[idx];draft["version"]=old.get("version",1)+1;draft["reason"]="user_edit";session.setdefault("versions",{}).setdefault(sec["section_id"],[]).append(draft);session["versions"][sec["section_id"]]=session["versions"][sec["section_id"]][-session["settings"]["MAX_VERSIONS_PER_SECTION"]:];sections[idx]=draft;changed.append(sec["section_id"]);new.append(draft)

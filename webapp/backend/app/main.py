@@ -248,7 +248,12 @@ def post_conversation_message(conversation_id: str, payload: ConversationMessage
     latest = database.research_jobs.find_one({"_id": conversation.get("latest_job_id"), "user_id": owner})
     if not latest or not latest.get("paper"):
         raise HTTPException(status_code=409, detail="Wait until the draft is available before sending a follow-up.")
-    action = classify_followup(payload.content, payload.action)
+    # A reply to a pending clarification belongs to the existing edit flow,
+    # even when the short answer (for example, “Abstract”) has no edit verb.
+    if conversation.get("pending_clarification") and (payload.action or "auto").strip().lower()=="auto":
+        action = "edit"
+    else:
+        action = classify_followup(payload.content, payload.action)
     now = datetime.now(timezone.utc)
     message_id = ObjectId()
     if action == "new_topic":
